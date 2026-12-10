@@ -32,5 +32,6 @@ in meaningful daily interactions.
 - No paid services without approval
 
 ## Current status
-Product specification and environment preparation.
-Application implementation has not started.
+Product specification and environment preparation. Application implementation has not started.
+
+Local foundation milestone (disposable local Supabase test stack only): `supabase/migrations/20261210000000_looply_foundation.sql` exists and was applied to create the `private` schema, `private.set_updated_at()` helper, and foundation schema-privilege/existing-object/default-privilege restrictions. This does not include the unimplemented LOOPLY application database (tables, RLS policies, application-level migrations, triggers/RPCs/grants, seeds, runtime app/RLS tests) or the Android application. No hosted or production Supabase project has been linked, accessed, or migrated. Local foundation verification is not production approval. No production migration is authorized.

@@ -1,11 +1,20 @@
 # LOOPLY Migration Plan
 
-Status: planning document only. No migration has been created or executed. A
-**local** Supabase stack (native runtime, Supabase CLI 3.5.0, PostgreSQL 17.12,
-`supabase/config.jsonc`, no remote project) has been started and verified; **no
-LOOPLY migration files exist and no LOOPLY schema has been applied**; no
-hosted/live/production database has been contacted. No backup has been taken and
-no restore has been tested. No production migration is authorized yet.
+Status: planning document. A **local** Supabase stack (native runtime, Supabase
+CLI 3.5.0, PostgreSQL 17.12, `supabase/config.jsonc`, no remote project) has
+been started and verified. `supabase/migrations/20261210000000_looply_foundation.sql`
+exists and was applied only to the disposable local Supabase test stack.
+Migration 0001 foundation scope created `private` and `private.set_updated_at()`,
+and applied the documented schema-privilege restrictions, existing-object
+revocations, and default-privilege restrictions for that foundation scope only.
+No LOOPLY application tables, application RLS policies, application-level
+migrations, application triggers, application RPCs, or application grants have
+been applied. No project seeds or runtime application/application-RLS tests have
+been completed. No hosted or production Supabase project has been linked,
+accessed, or migrated. Local foundation verification is not production approval.
+No production migration is authorized. Production ownership, creator role,
+role/ACL, CREATE/USAGE, and related preconditions remain unresolved or
+unverified.
 
 Related documents:
 
@@ -34,13 +43,15 @@ Related documents:
 ## 2. Planned migration order
 
 The filenames below are illustrative except for 0001, whose selected filename is
-`20261210000000_looply_foundation.sql`; it is recorded here but not created by
-this documentation task. Later migrations use timestamp-prefixed names; the order
+`20261210000000_looply_foundation.sql` (exists at
+`supabase/migrations/20261210000000_looply_foundation.sql`; applied only to the
+disposable local Supabase test stack for foundation verification; no production
+execution authorized). Later migrations use timestamp-prefixed names; the order
 and dependency boundaries matter more than the exact timestamp.
 
 | Order | Migration | Contents | Depends on |
 | --- | --- | --- | --- |
-| 0001 | `extensions_and_private_schema` | Design only; not executable until the configuration placeholders in §2.2 are supplied and verified. **No `citext` extension (Strategy C: `text` + lowercase ASCII checks + `pg_catalog.lower()` functional unique indexes).** Create `private` schema; **no `GRANT USAGE ON private TO authenticated` in 0001** (no client `USAGE`; no `USAGE` to `anon`/`PUBLIC`/`service_role`; never `CREATE`). Revoke schema `CREATE` on `public` and `private` from `PUBLIC`, `anon`, `authenticated` and `service_role` (verify `service_role` on both; do not assume presence/absence in production). Before schema-wide existing-object revokes on `public`, verify the schema is empty or contains only approved LOOPLY objects; otherwise scope to confirmed LOOPLY-owned objects. Revoke existing table/sequence/function ACLs from `PUBLIC`, `anon`, `authenticated`, `service_role`; set both global grant `USAGE ON SCHEMA public TO authenticated` only (no CREATE; no anon/service_role public USAGE grant by this correction); and apply both global and `IN SCHEMA public` per-schema default-privilege revokes (separate statements per object type) for each confirmed LOOPLY creator role (local 0001: `postgres` only; not superuser; §2.2.8 preflight completed, no changes/migration applied). **Precondition:** fail fast if `private` schema already exists. Production ownership separate/unapproved; no alternative migration-owner role is selected. Full spec: §2.2. | None |
+| 0001 | `extensions_and_private_schema` | Foundation-only. SQL exists (`supabase/migrations/20261210000000_looply_foundation.sql`) and was applied only to the disposable local Supabase test stack; not production-executable/authorized until production ownership, creator role, role/ACL, and CREATE preconditions are explicitly supplied and verified. **No `citext` extension (Strategy C: `text` + lowercase ASCII checks + `pg_catalog.lower()` functional unique indexes).** Create `private` schema; **no `GRANT USAGE ON private TO authenticated` in 0001** (no client `USAGE`; no `USAGE` to `anon`/`PUBLIC`/`service_role`; never `CREATE`). Revoke schema `CREATE` on `public` and `private` from `PUBLIC`, `anon`, `authenticated` and `service_role` (verify `service_role` on both; do not assume presence/absence in production). Before schema-wide existing-object revokes on `public`, verify the schema is empty or contains only approved LOOPLY objects; otherwise scope to confirmed LOOPLY-owned objects. Revoke existing table/sequence/function ACLs from `PUBLIC`, `anon`, `authenticated`, `service_role`; grant `USAGE ON SCHEMA public TO authenticated` only (no CREATE; no anon/service_role public USAGE grant by this correction); and apply both global and `IN SCHEMA public` per-schema default-privilege revokes (separate statements per object type) for each confirmed LOOPLY creator role (local 0001: `postgres` only; not superuser; §2.2.8 preflight completed before local foundation apply). **Precondition:** fail fast if `private` schema already exists. Production ownership separate/unapproved; no alternative migration-owner role is selected. Full spec: §2.2. | None |
 | 0002 | `identity_tables` | `profiles`, `profile_private`, `account_states`, `user_preferences`, `user_roles`, `account_deletion_requests`; nullable pre-onboarding username/display; partial unique username index; checks; `account_deletion_requests` deliberately has no profile FK; RLS enabled. | 0001 |
 | 0003 | `social_graph_tables` | `follows`, `blocks`; constraints and indexes; RLS enabled. | 0002 |
 | 0004 | `community_tables` | `communities`, `community_members`, `community_rules`; constraints and indexes; RLS enabled. | 0002 |
@@ -135,8 +146,19 @@ local Migration 0001 owner and sole LOOPLY object creator is `postgres`;
 production ownership is separate and remains unapproved. Do not allow ordinary
 LOOPLY objects to be created by `supabase_admin` or `supabase_auth_admin`, and do
 not alter Supabase-managed defaults or schemas. The selected 0001 filename is
-`20261210000000_looply_foundation.sql`; it is not created by this documentation
-task. Runtime roles must not have `CREATE` on `public` or `private`.
+`20261210000000_looply_foundation.sql` (exists at
+`supabase/migrations/20261210000000_looply_foundation.sql`; applied only to the
+disposable local Supabase test stack for foundation verification; no production
+execution authorized). Runtime roles must not have `CREATE` on `public` or `private`.
+
+*Foundation SQL scope note:* the Migration 0001 foundation SQL described in this
+section (§2.1) and §2.2.5 was already applied only to the disposable local
+Supabase test stack for foundation verification. Do not repeat these
+already-completed foundation steps on that same disposable local stack unless
+an explicit fresh disposable-stack reset/reapply is approved and recorded. This
+does not authorize production execution, and production
+ownership/creator/role/ACL/CREATE/USAGE preconditions remain unresolved or
+unverified.
 **Verified local (read-only, PG17.12 Supabase native; not production): `postgres`
 `rolsuper=false` (NOT a superuser) with `rolcreatedb/rolcreaterole/rolinherit/
 rolcanlogin/rolreplication/rolbypassrls=true`, `CREATE`/`USAGE public`, `USAGE
@@ -281,12 +303,16 @@ names below are **not** claims that such roles or privileges exist.
 | `<AUTH_TRIGGER_PRIVILEGED_ROLE>` | Role allowed to create the `auth.users` trigger for `handle_new_user()` only when `<MIGRATION_OWNER_ROLE>` lacks `TRIGGER` on `auth.users`. **Local `postgres` has `TRIGGER`; a separate local role is not required.** | Deployment owner; no role is assumed. |
 | `<EXPOSED_SCHEMAS>` | PostgREST exposed-schema setting from the target `supabase/config.jsonc` (`api.schemas`). **Local `supabase/config.jsonc` currently `["public"]` — a locally verified configuration value, NOT a permanent production guarantee.** Must not include `private`. **Re-verify deployment configuration before implementation AND after migration; `private` must never be exposed through PostgREST;** `api.extra_search_path=["public"]`, `api.auto_expose_new_tables=false`. | Deployment configuration; **deployment-time verification required.** |
 
-0001 is **not claimed executable**. A read-only local preflight has been completed
-and the local owner/creator/filename/private-USAGE decisions are recorded, but
-production placeholders remain unsupplied and the migration and its tests have not
-been created or run. 0001 remains design-only until every placeholder is supplied,
-the pre-migration checklist in §2.2.8 passes on the target stack, and the migration
-and its tests pass on a local/disposable database. No hosted or live project is
+Migration 0001 foundation SQL exists at
+`supabase/migrations/20261210000000_looply_foundation.sql` and was applied only
+to the disposable local Supabase test stack for foundation verification. A
+read-only local preflight was completed and the local
+owner/creator/filename/private-USAGE decisions are recorded. Production
+placeholders remain unsupplied. Migration 0001 is not production-executable or
+authorized until every production placeholder is supplied, the pre-migration
+checklist in §2.2.8 passes on the target stack, and the migration and required
+verification/tests pass on the approved target environment. Local foundation
+verification is not production approval, and no hosted or live project was
 contacted in this documentation work.
 
 #### 2.2.2 Required migration-owner capabilities
@@ -465,7 +491,9 @@ review; do not contact a hosted project.
 - [ ] Existing functions checked with `has_function_privilege` for `PUBLIC`,
       `anon`, `authenticated` and `service_role`.
 - [ ] Existing tables' `relrowsecurity`/`relforcerowsecurity` recorded.
-- [ ] `pg_publication_tables` and `<EXPOSED_SCHEMAS>` recorded; `private` absent.
+- [ ] `pg_publication_tables` and `<EXPOSED_SCHEMAS>` recorded; `private` absent
+      at pre-apply preflight (expected before 0001; the local foundation apply
+      subsequently created `private` on the disposable test stack only).
 - [ ] Disposable function test per creator role confirms no default client
       execute grant in both global and `public` scopes (see §7.3 test 36).
 - [ ] No production keys, URLs or personal data present in configuration.
@@ -477,10 +505,15 @@ review; do not contact a hosted project.
 `experimental.stack = true` in `supabase/config.jsonc`); local **PostgreSQL
 17.12** healthy (`db.major_version = 17`); local **REST HTTP 200**; local **Auth
 health HTTP 200**; **no remote Supabase project is linked**; no production
-deployment exists. **No LOOPLY migration has been created or applied; no LOOPLY
-schema/tables/functions created; no project seed executed; no RLS created or
-tested.** The schema-application steps below are **future implementation tasks**
-and are **not** part of this task.
+deployment exists. `supabase/migrations/20261210000000_looply_foundation.sql`
+exists and was applied only to the disposable local Supabase test stack
+(foundation scope only: `private` schema, `private.set_updated_at()`, and
+documented foundation privilege/default-ACL hardening). No LOOPLY application
+tables, application RLS policies, application-level migrations, application
+triggers, application RPCs, application grants, project seeds, or runtime
+application/RLS tests have been created or executed. The application-schema
+steps below are future implementation tasks and require explicit approval before
+execution.
 
 ### 3.1 Prerequisites
 
@@ -499,31 +532,30 @@ and are **not** part of this task.
   **disabled**, see below).
 - **Git.**
 
-### 3.2 Initial setup (future implementation task; NOT part of this task)
+### 3.2 Initial setup (illustrative; do not run without explicit approval)
 
-Local infrastructure is **already started and verified**; do not re-init or
-re-start as part of this task. `supabase/supabase.lock` (and
-`supabase/.supabase.lock.lease`) are Supabase-generated local bookkeeping created
-by `supabase start`. The project's local configuration is
-**`supabase/config.jsonc`, NOT `supabase/config.toml`.** `supabase init` is
-**not** required and would not be run as part of this task.
+Local infrastructure has been started and verified for the local native stack.
+Do not re-init, re-start, reset, or otherwise run Supabase lifecycle/setup
+commands without explicit approval and a disposable/local scope. `supabase/supabase.lock`
+(and `supabase/.supabase.lock.lease`) are Supabase-generated local bookkeeping
+created by `supabase start`. The project's local configuration is
+**`supabase/config.jsonc`, NOT `supabase/config.toml`.** `supabase init` is not
+required for this repository.
 
-For a **fresh** local checkout in a **future** task, accurate native-runtime
-instructions would be (illustrative; **not executed here**):
+For a **fresh** local checkout, accurate native-runtime instructions would be
+illustrative only:
 
 ```bash
 # Local Supabase project ALREADY has supabase/config.jsonc (do NOT re-init).
-supabase start --runtime native        # local native stack; NOT part of THIS task
+supabase start --runtime native        # local native stack; explicit approval required
 ```
 
-**`supabase db reset` is NOT instructed as part of this task** and must **not**
-be run without explicit approval on a disposable local database. In a **future**
-migration task, after migrations exist and are reviewed, `supabase db reset`
-*would* recreate the local database, apply migrations in order and (only if
-`db.seed.enabled` were `true`) run the seed — **but `db.seed.enabled` is
-currently `false` (see below) and no seed is loaded; nothing is applied now.**
-See §3.5 and §7.4; **all such commands are future, explicitly-approved,
-local-only actions, not part of this documentation task.**
+`supabase db reset` must not be run without explicit approval on a disposable
+local database. After migrations exist and are reviewed, `supabase db reset`
+would recreate the local database, apply migrations in order, and (only if
+`db.seed.enabled` were `true`) run the seed. `db.seed.enabled` is currently
+`false` in `supabase/config.jsonc`; no seed is loaded by this configuration. See
+§3.5 and §7.4. Current migration status is tracked in the status section above.
 
 The local `supabase/config.jsonc` must (and currently does, for this MVP):
 
@@ -561,9 +593,11 @@ supabase migration new looply_foundation
 ```
 
 The command creates an empty timestamped file. **Selected 0001 filename:
-`20261210000000_looply_foundation.sql`; it is recorded only and is not created by
-this documentation task.** Migrations must be reviewed like application code.
-They must not be edited after being applied to a shared environment.
+`20261210000000_looply_foundation.sql`** (exists at
+`supabase/migrations/20261210000000_looply_foundation.sql`; applied only to the
+disposable local Supabase test stack for foundation verification; no production
+execution authorized). Migrations must be reviewed like application code. They
+must not be edited after being applied to a shared environment.
 
 ### 3.4 Local-only configuration
 
@@ -1407,32 +1441,38 @@ target object counts, publications, extensions, collation/functional indexes,
 and hard-wired defaults were inspected without changing the database. No SQL
 file was created and no schema object was changed.
 
-**Not performed (schema/migration/test status remains "not done"):**
+**Performed — disposable local foundation only:**
 
-- No LOOPLY migration files were created. **No `supabase/migrations/` directory
-  with migrations; the selected `20261210000000_looply_foundation.sql` was not
-  created.**
-- No LOOPLY migration was applied; **no LOOPLY application tables, schemas or
-  functions created**; no production database exists.
-- **`db.seed.enabled = false`** in `supabase/config.jsonc`; **no seed was loaded;
-  no project seed executed; no `supabase/seed.sql`.**
-- No `supabase db reset` was run (and it is not instructed as part of this task).
-- No pgTAP test was written or run; **no runtime RLS testing.**
-- No function privilege or default-ACL revocation was applied; only read-only
-  inspection was completed.
-- Local 0001 owner/creator is recorded as `postgres`; production ownership
-  remains unbound.
-- No poll vote/edit/close concurrency test was run.
-- No PostgREST exposure was checked against applied LOOPLY schema.
-- No backup was taken.
-- No restore was tested.
-- No hosted or live (production) database was contacted; no remote project
-  linked.
+- `supabase/migrations/20261210000000_looply_foundation.sql` exists.
+- Migration 0001 was applied only to the disposable local Supabase test stack.
+- Foundation scope applied: created `private` and `private.set_updated_at()`,
+  and applied the documented schema-privilege restrictions, existing-object
+  revocations, and default-privilege restrictions for that foundation scope.
+- The read-only §2.2.8 local preflight was completed before the local foundation
+  apply, and local owner/creator/filename/private-USAGE decisions were recorded.
+- No hosted or production Supabase project was linked, accessed, or migrated by
+  this recorded work.
+
+**Not performed:**
+
+- No LOOPLY application tables, application RLS policies, application-level
+  migrations, application triggers, application RPCs, or application grants have
+  been applied.
+- No project seeds or runtime application/application-RLS tests have been
+  completed. **`db.seed.enabled = false`** in `supabase/config.jsonc`; no seed
+  load or `supabase/seed.sql` execution is recorded by this repo evidence.
+- No `supabase db reset` was run as part of this recorded work.
+- No pgTAP test was written or run; no runtime RLS testing was completed.
+- No post-apply production-target migration inspection was run. Any local
+  post-apply checks were limited to disposable local foundation verification and
+  are not production proof.
+- No backup was taken and no restore was tested by this recorded work.
 - No production Supabase project was created and no billing was enabled.
-- Local owner/creator, private-USAGE, filename and local preflight decisions are
-  recorded; production placeholders remain unsupplied, so 0001 is not executable.
-- No applied-migration inspection was run; the read-only §2.2.8 preflight was
-  completed.
+- Production ownership, creator role, role/ACL, CREATE/USAGE, and related
+  preconditions remain unresolved or unverified; Migration 0001 is not
+  production-executable or authorized.
+- No poll vote/edit/close concurrency test was run.
+- No PostgREST exposure check against applied LOOPLY application schema was run.
 - No empty-`search_path` `pg_catalog.lower`/functional-index test, community-join test, onboarding first
   post/comment test, feed-grant test or cross-user IDOR test was run.
 
@@ -1448,7 +1488,8 @@ protection**; **retention/purge + legal holds**; **account-deletion worker**;
 **age assurance / retention / `reports.details` PII / privacy policy legal
 review**; backups/restore. **No production migration is authorized yet.**
 
-The next implementation task should create the first migration set and the local
-RLS test suite, then run them against a local Supabase stack only.
+The next implementation task should create the first application migration set
+and the local RLS test suite, then run them against a local/disposable Supabase
+stack only.
 
-**Architecture decisions are frozen at the planning level where specified. Local Supabase infrastructure now exists: a local native-runtime stack (Supabase CLI 3.5.0, PostgreSQL 17.12, `supabase/config.jsonc`, no remote project) has been started and verified, and a read-only local PostgreSQL preflight is complete. But no LOOPLY application tables, no LOOPLY migrations, no SQL migration file, no RLS policies, no project seeds and no runtime application/RLS testing have been created or executed; no production deployment exists. No production migration is authorized yet.**
+**Architecture decisions are frozen at the planning level where specified. Local Supabase infrastructure now exists: a local native-runtime stack (Supabase CLI 3.5.0, PostgreSQL 17.12, `supabase/config.jsonc`, no remote project) has been started and verified, and a read-only local PostgreSQL preflight is complete. `supabase/migrations/20261210000000_looply_foundation.sql` exists and was applied only to the disposable local Supabase test stack (foundation only). No LOOPLY application tables, application RLS policies, application-level migrations, application triggers, application RPCs, application grants, project seeds, or runtime application/RLS testing have been created or executed. No hosted or production Supabase project has been linked, accessed, or migrated. Local foundation verification is not production approval. No production migration is authorized.**

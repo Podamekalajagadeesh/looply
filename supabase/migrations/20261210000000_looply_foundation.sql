@@ -1,6 +1,10 @@
 -- LOOPLY Migration 0001: foundation / extensions_and_private_schema
--- Status: DRAFT ONLY. NOT executed. NOT approved for production.
--- Selected filename recorded in docs/architecture/migration-plan.md.
+-- Status: Foundation migration exists. Its foundation scope was applied only to the
+-- disposable local Supabase test stack. It has NOT been applied to production or a
+-- hosted project. It is NOT approved for production execution.
+-- This does not mean application tables, RLS policies, application RPCs, or
+-- application-level migrations have been implemented.
+-- Selected filename: 20261210000000_looply_foundation.sql (recorded in docs/architecture/migration-plan.md).
 --
 -- Scope (Migration 0001 only):
 --   - Create private schema

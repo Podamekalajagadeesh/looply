@@ -1,12 +1,20 @@
 # LOOPLY Threat Model
 
-Status: design-stage threat model. No control described here has been implemented,
-tested or independently audited. This document identifies risks and intended
-mitigations for the database and Supabase architecture. A **local** Supabase
-stack (native runtime, PostgreSQL 17.12, `supabase/config.jsonc`, no remote
-project) has been started and verified, but that is **infrastructure only**;
-no LOOPLY schema, policy or control has been applied; no production database
-exists.
+Status: design-stage threat model. No application security control described here
+has been implemented, tested, or independently audited. This document identifies
+risks and intended mitigations for the database and Supabase architecture. A
+**local** Supabase stack (native runtime, PostgreSQL 17.12,
+`supabase/config.jsonc`, no remote project) has been started and verified for
+disposable local use only. Migration `supabase/migrations/20261210000000_looply_foundation.sql`
+was applied only to that disposable local test stack and created the `private`
+schema, `private.set_updated_at()` helper, and foundation schema-privilege,
+existing-object, and default-privilege restrictions. Those foundation-level
+privilege restrictions are distinct from the application security controls in
+this document, which remain design-only (no LOOPLY application tables, RLS
+policies, application grants, triggers/RPCs, or runtime application security
+verification). No hosted or production Supabase project has been linked,
+accessed, or migrated. Local foundation verification is not production approval.
+No production migration is authorized.
 
 Related documents:
 
@@ -707,4 +715,4 @@ Not performed:
 This threat model is a design input for implementation and testing, not evidence
 that LOOPLY is secure.
 
-**Architecture decisions are frozen at the planning level where specified. Local Supabase infrastructure now exists: a local native-runtime stack (Supabase CLI 3.5.0, PostgreSQL 17.12, `supabase/config.jsonc`, no remote project) has been started and verified. But no LOOPLY application tables, no LOOPLY migrations, no RLS policies, no project seeds and no runtime application/RLS testing have been created or executed; no production deployment exists. Local PostgreSQL verification may begin. No production migration is authorized yet.**
+**Architecture decisions are frozen at the planning level where specified. Local Supabase infrastructure exists (native-runtime stack, Supabase CLI 3.5.0, PostgreSQL 17.12, `supabase/config.jsonc`, no remote project) and is verified for disposable local use only. Migration `supabase/migrations/20261210000000_looply_foundation.sql` (foundation scope only) was applied only to the disposable local Supabase test stack. No LOOPLY application tables, application RLS policies, application grants, application-level migrations, application triggers/RPCs, project seeds, or runtime application/RLS testing have been implemented or executed. No application security control described here has been runtime-verified. No hosted or production Supabase project has been linked, accessed, or migrated. Local foundation verification is not production approval. No production migration is authorized.**
