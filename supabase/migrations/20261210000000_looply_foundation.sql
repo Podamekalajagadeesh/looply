@@ -1,7 +1,9 @@
 -- LOOPLY Migration 0001: foundation / extensions_and_private_schema
--- Status: Foundation migration exists. Its foundation scope was applied only to the
--- disposable local Supabase test stack. It has NOT been applied to production or a
--- hosted project. It is NOT approved for production execution.
+-- Status: Migration 0001 is recorded as applied in the migration history of local
+-- stack `looply-mig0001-test` (endpoint 127.0.0.1:29573). Migration-list output confirms
+-- migration history (including 20261210000000, 20261210000100, 20261211000000), not
+-- complete independent verification of every foundation object or runtime behavior.
+-- No remote, hosted, staging, or production application is confirmed or authorized.
 -- This does not mean application tables, RLS policies, application RPCs, or
 -- application-level migrations have been implemented.
 -- Selected filename: 20261210000000_looply_foundation.sql (recorded in docs/architecture/migration-plan.md).
