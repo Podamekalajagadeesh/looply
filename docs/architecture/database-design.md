@@ -2,15 +2,11 @@
 
 Status: architecture proposal only. A local native Supabase stack exists
 (Supabase CLI 3.5.0, PostgreSQL 17.12, `supabase/config.jsonc`); no remote
-project is linked. `supabase/migrations/20261210000000_looply_foundation.sql`
-exists and was applied only to the disposable local test stack. That foundation
-migration created the `private` schema and the `private.set_updated_at()`
-helper. No LOOPLY application tables, application RLS policies, or
-application-level migrations have been implemented or verified. No project seed
-has been executed. No runtime application or application-RLS testing has been
-completed. No hosted or production Supabase project has been linked, accessed,
-or migrated. Local foundation verification is not production approval. This
-document is the source of truth for the planned application migration set.
+project is linked.
+
+**Verified local migration baseline (disposable local stack `looply-mig0001-test` only; read-only inspection, `transaction_read_only = on`; not remote/staging/production):** `supabase_migrations.schema_migrations` records `20261210000000` (`looply_foundation`), `20261210000100` (`public_schema_usage_correction`), and `20261211000000` (`looply_identity_tables`) as applied. Effective schema permissions verified: public USAGE/CREATE = anon `false/false`, authenticated `true/false`, service_role `true/false`, postgres `true/true`; private USAGE/CREATE = anon/authenticated/service_role `false/false`, postgres `true/true`. Migration 0002 created the 6 identity tables (`public.profiles`, `public.profile_private`, `public.account_states`, `public.user_preferences`, `public.user_roles`, `public.account_deletion_requests`) with RLS enabled on all six. No application RLS policies, application grants, application RPCs, application triggers, seed data, or runtime application/RLS tests have been implemented or verified. The foundation helper `private.set_updated_at()` exists as part of the foundation scope and is not an application trigger. Migration history and local inspection do not prove remote, staging, or production state. No hosted or production Supabase project has been linked, accessed, or migrated. No production migration is authorized. This document is the source of truth for the planned application migration set.
+
+**Historical audit (2026-12-10, separate inspected local database/state; identity not established):** a read-only local audit found expected foundation effects absent in that inspected database (`private` schema and `private.set_updated_at()` not found; expected postgres default-privilege restrictions not found; `supabase_migrations.schema_migrations` not observed). That observation is historical and does not describe the verified `looply-mig0001-test` state above.
 
 Related documents:
 
@@ -41,12 +37,7 @@ infrastructure has been added and started:
   (`db.major_version = 17`); local **REST API HTTP 200**; local **Auth health
   endpoint HTTP 200**; **no remote Supabase project is linked**; no production
   deployment exists.
-- **Foundation migration only:** `supabase/migrations/20261210000000_looply_foundation.sql`
-  exists and was applied only to the disposable local test stack. It created
-  the `private` schema and the `private.set_updated_at()` helper. No LOOPLY
-  application tables, application RLS policies, or application-level migrations
-  have been implemented or verified. No project seed has been executed. No
-  runtime application or application-RLS testing has been completed.
+- **Foundation/identity migration status (verified local only):** `supabase/migrations/20261210000000_looply_foundation.sql`, `supabase/migrations/20261210000100_public_schema_usage_correction.sql`, and `supabase/migrations/20261211000000_looply_identity_tables.sql` exist. On disposable local stack `looply-mig0001-test` only, these migrations are recorded in `supabase_migrations.schema_migrations` as applied and the approved public/private schema permission matrix was verified by read-only inspection (`transaction_read_only = on`). Migration 0002 created the 6 identity tables (`public.profiles`, `public.profile_private`, `public.account_states`, `public.user_preferences`, `public.user_roles`, `public.account_deletion_requests`) with RLS enabled on all six. No application RLS policies, application grants, application RPCs, application triggers, seed data, or runtime application/RLS tests have been implemented or verified. The foundation helper `private.set_updated_at()` exists as part of the foundation scope and is not an application trigger. Migration history and local inspection do not prove remote, staging, or production state.
 - **Local-only Supabase settings in `supabase/config.jsonc`** (for reference; not
   modified here): `api.schemas = ["public"]`; no `graphql_public`;
   `api.extra_search_path = ["public"]`; `api.auto_expose_new_tables = false`;
@@ -928,8 +919,13 @@ Ownership: the blocker. The blocked user cannot read the row. A security-definer
 helper reads both directions to apply mutual hiding without exposing who blocked
 whom.
 
-Retention: deleted when either account is deleted. A block-trigger removes
-existing follow edges and notifications between the two accounts.
+Retention: block rows remain stored during suspension, banning and other temporary
+account-state changes. The blocker may manually unblock at any time (self-delete
+policy, migration 0014; `blocks_delete_own` preserved). Rows are removed only when
+either account/profile is deleted, via the existing FK cascades. On block insertion,
+the migration 0012 block-cleanup trigger removes existing follow edges and relevant
+notifications between the two accounts; this cleanup is block-action behavior only
+(not account-ban behavior).
 
 #### 4.2.2 `follows`
 
@@ -945,8 +941,9 @@ Keys and constraints:
 
 - Primary key: `(follower_id, following_id)`, which prevents duplicate follows.
 - Check: `follower_id <> following_id`.
-- A trigger rejects a follow when either account has blocked the other or when
-  the target is not an active, onboarded account.
+- Follow creation (migration 0014 policy + 0011 helpers) requires both follower and
+  target to be active and onboarded, neither account to have blocked the other, and
+  no self-follow. The current approved `private.is_onboarded()` helper checks the current user. The exact mechanism for checking the target account's onboarding status is unresolved. Target onboarding enforcement must be designed in Migration 0011 and receive explicit founder approval before implementation. A possible Migration 0012 defensive trigger for invalid follow inserts is a design option that requires explicit approval, not an established implementation decision.
 
 Indexes:
 
@@ -955,10 +952,20 @@ Indexes:
 - Index on `(following_id, created_at DESC)` supports follower counts and
   reverse lookups.
 
-Ownership: the follower creates and deletes the edge. Follow lists are private to
-the two participants at MVP; public counts are exposed through aggregate RPCs.
+Ownership: the follower creates and deletes the edge. Follow rows remain stored
+during temporary account-state changes (including suspension and ban); account ban
+does not delete follow edges. Actual account/profile deletion removes follow rows
+through existing FK cascades.
 
-Retention: deleted when either account is deleted.
+Visibility (distinct concepts): stored follow rows are data records. Participant
+follow-list reads (0014/0011) hide relationships while either participant is
+inactive (suspended, banned, deletion_pending, deleted, or otherwise not active).
+Public follower/following counts are exposed only through the approved aggregate RPC
+(migration 0013) and exclude inactive accounts. If an account is legitimately
+reinstated and becomes active/onboarded again, retained relationships may become
+visible again when both participants are eligible. Feed-post visibility remains
+governed by separate content-visibility/moderation rules; do not infer feed-post
+visibility from follow-row retention.
 
 #### 4.2.3 `reports`
 
@@ -3193,6 +3200,17 @@ revoke create on schema private from PUBLIC, anon, authenticated, service_role;
 revoke usage on schema private from PUBLIC, anon, authenticated, service_role;
 -- The configured owner role retains CREATE/USAGE on schemas it owns.
 -- No private USAGE is granted in 0001; revisit later only after helper design.
+-- Approved corrective migration (20261210000100_public_schema_usage_correction.sql):
+-- revoke usage on schema public from PUBLIC, anon; grant usage to authenticated, service_role;
+-- revoke create on schema public from PUBLIC, anon, authenticated, service_role. Migration 0001 unchanged.
+-- Verified applied on disposable local stack looply-mig0001-test only (read-only inspection, transaction_read_only=on); not remote/staging/production verification.
+
+-- Approved public-schema permission matrix (verified on looply-mig0001-test only; migration history does not prove other environments):
+-- | Role          | public USAGE | public CREATE |
+-- | PUBLIC        | REVOKED      | REVOKED       |
+-- | anon          | REVOKED      | REVOKED       |
+-- | authenticated | GRANTED      | REVOKED       |
+-- | service_role  | GRANTED      | REVOKED       |
 
 -- Future objects: global defaults for the local creator (separate statements).
 alter default privileges for role postgres
@@ -3642,4 +3660,4 @@ All `SET search_path=''`; real-JWT roles. Required:
 Migration plan §7.3 tests + `pg_catalog.lower` functional-index tests +
 empty-`search_path` tests; **none executed.**
 
-**Architecture decisions are frozen at the planning level where specified. Local Supabase infrastructure exists (native-runtime stack, Supabase CLI 3.5.0, PostgreSQL 17.12, `supabase/config.jsonc`, no remote project). Migration `20261210000000_looply_foundation.sql` exists and was applied to a disposable local Supabase test stack only. No application tables, application RLS policies, or application-level database migrations have been implemented or verified. No hosted or production Supabase project has been linked, accessed, or migrated. Local foundation migration verification does not constitute production approval.**
+**Architecture decisions are frozen at the planning level where specified. Local Supabase infrastructure exists (native-runtime stack, Supabase CLI 3.5.0, PostgreSQL 17.12, `supabase/config.jsonc`, no remote project). On disposable local stack `looply-mig0001-test` only, migrations `20261210000000_looply_foundation`, `20261210000100_public_schema_usage_correction`, and `20261211000000_looply_identity_tables` are recorded as applied and the approved public/private schema permission matrix was verified by read-only inspection (`transaction_read_only = on`). Migration history and local inspection do not prove remote, staging, or production state. Migration 0002 created the 6 identity tables (`public.profiles`, `public.profile_private`, `public.account_states`, `public.user_preferences`, `public.user_roles`, `public.account_deletion_requests`) with RLS enabled on all six. No application RLS policies, application grants, application RPCs, application triggers, seed data, or runtime application/RLS tests have been implemented or verified. The foundation helper `private.set_updated_at()` exists as part of the foundation scope and is not an application trigger. No hosted or production Supabase project has been linked, accessed, or migrated. No production migration is authorized.**

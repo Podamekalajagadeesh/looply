@@ -3,18 +3,25 @@
 Status: planning document. A **local** Supabase stack (native runtime, Supabase
 CLI 3.5.0, PostgreSQL 17.12, `supabase/config.jsonc`, no remote project) has
 been started and verified. `supabase/migrations/20261210000000_looply_foundation.sql`
-exists and was applied only to the disposable local Supabase test stack.
-Migration 0001 foundation scope created `private` and `private.set_updated_at()`,
-and applied the documented schema-privilege restrictions, existing-object
-revocations, and default-privilege restrictions for that foundation scope only.
-No LOOPLY application tables, application RLS policies, application-level
-migrations, application triggers, application RPCs, or application grants have
-been applied. No project seeds or runtime application/application-RLS tests have
-been completed. No hosted or production Supabase project has been linked,
-accessed, or migrated. Local foundation verification is not production approval.
-No production migration is authorized. Production ownership, creator role,
-role/ACL, CREATE/USAGE, and related preconditions remain unresolved or
-unverified.
+and `supabase/migrations/20261210000100_public_schema_usage_correction.sql` exist.
+
+**Verified local migration state (disposable local stack `looply-mig0001-test` only; read-only inspection, `transaction_read_only = on`; not remote/staging/production):** `supabase_migrations.schema_migrations` records the following migrations as applied:
+- `20261210000000` — `looply_foundation`
+- `20261210000100` — `public_schema_usage_correction`
+- `20261211000000` — `looply_identity_tables`
+
+Effective schema permissions verified:
+
+| Role | public USAGE | public CREATE | private USAGE | private CREATE |
+|---|---:|---:|---:|---:|
+| anon | false | false | false | false |
+| authenticated | true | false | false | false |
+| service_role | true | false | false | false |
+| postgres | true | true | true | true |
+
+Migration history records applied migrations for that inspected local database; it does not prove the state of other environments. No hosted or production Supabase project has been linked, accessed, or migrated. No production migration is authorized.
+
+Migration 0002 created the 6 identity tables (`public.profiles`, `public.profile_private`, `public.account_states`, `public.user_preferences`, `public.user_roles`, `public.account_deletion_requests`) with RLS enabled on all six. No application RLS policies, application grants, application RPCs, application triggers, seed data, or runtime application/RLS tests have been implemented or verified. The foundation helper `private.set_updated_at()` exists as part of the foundation scope and is not an application trigger. Production ownership, creator role, role/ACL, CREATE/USAGE, and related preconditions remain unresolved or unverified for non-local targets.
 
 Related documents:
 
@@ -42,18 +49,16 @@ Related documents:
 
 ## 2. Planned migration order
 
-The filenames below are illustrative except for 0001, whose selected filename is
-`20261210000000_looply_foundation.sql` (exists at
-`supabase/migrations/20261210000000_looply_foundation.sql`; applied only to the
-disposable local Supabase test stack for foundation verification; no production
-execution authorized). Later migrations use timestamp-prefixed names; the order
-and dependency boundaries matter more than the exact timestamp.
+The filenames below are illustrative except for 0001 and 0001a, which exist in this repo. Local disposable-stack verification (`looply-mig0001-test` only) confirmed both are recorded in `supabase_migrations.schema_migrations` and the approved public/private schema permission matrix is in effect there; this is not remote/staging/production verification. Later
+migrations use timestamp-prefixed names; the order and dependency boundaries matter
+more than the exact timestamp.
 
 | Order | Migration | Contents | Depends on |
 | --- | --- | --- | --- |
-| 0001 | `extensions_and_private_schema` | Foundation-only. SQL exists (`supabase/migrations/20261210000000_looply_foundation.sql`) and was applied only to the disposable local Supabase test stack; not production-executable/authorized until production ownership, creator role, role/ACL, and CREATE preconditions are explicitly supplied and verified. **No `citext` extension (Strategy C: `text` + lowercase ASCII checks + `pg_catalog.lower()` functional unique indexes).** Create `private` schema; **no `GRANT USAGE ON private TO authenticated` in 0001** (no client `USAGE`; no `USAGE` to `anon`/`PUBLIC`/`service_role`; never `CREATE`). Revoke schema `CREATE` on `public` and `private` from `PUBLIC`, `anon`, `authenticated` and `service_role` (verify `service_role` on both; do not assume presence/absence in production). Before schema-wide existing-object revokes on `public`, verify the schema is empty or contains only approved LOOPLY objects; otherwise scope to confirmed LOOPLY-owned objects. Revoke existing table/sequence/function ACLs from `PUBLIC`, `anon`, `authenticated`, `service_role`; grant `USAGE ON SCHEMA public TO authenticated` only (no CREATE; no anon/service_role public USAGE grant by this correction); and apply both global and `IN SCHEMA public` per-schema default-privilege revokes (separate statements per object type) for each confirmed LOOPLY creator role (local 0001: `postgres` only; not superuser; §2.2.8 preflight completed before local foundation apply). **Precondition:** fail fast if `private` schema already exists. Production ownership separate/unapproved; no alternative migration-owner role is selected. Full spec: §2.2. | None |
+| 0001 | `extensions_and_private_schema` | Foundation-only. SQL exists (`supabase/migrations/20261210000000_looply_foundation.sql`) and remains unchanged. **Local `looply-mig0001-test` verification:** recorded in `supabase_migrations.schema_migrations` as applied (disposable local stack only; not remote/staging/production proof). Not production-executable/authorized until production ownership, creator role, role/ACL, and CREATE preconditions are explicitly supplied and verified. **No `citext` extension (Strategy C: `text` + lowercase ASCII checks + `pg_catalog.lower()` functional unique indexes).** Create `private` schema; **no `GRANT USAGE ON private TO authenticated` in 0001** (no client `USAGE`; no `USAGE` to `anon`/`PUBLIC`/`service_role`; never `CREATE`). Revoke schema `CREATE` on `public` and `private` from `PUBLIC`, `anon`, `authenticated` and `service_role` (verify `service_role` on both; do not assume presence/absence in production). Before schema-wide existing-object revokes on `public`, verify the schema is empty or contains only approved LOOPLY objects; otherwise scope to confirmed LOOPLY-owned objects. Revoke existing table/sequence/function ACLs from `PUBLIC`, `anon`, `authenticated`, `service_role`; grant `USAGE ON SCHEMA public TO authenticated` only (no CREATE; no anon/service_role public USAGE grant by 0001). **This 0001 public-schema USAGE behavior is insufficient for the approved final policy** (it does not revoke existing `PUBLIC`/`anon`/`service_role` USAGE); corrective migration 0001a is required. Apply both global and `IN SCHEMA public` per-schema default-privilege revokes (separate statements per object type) for each confirmed LOOPLY creator role (local 0001: `postgres` only; not superuser). **Precondition:** fail fast if `private` schema already exists. Production ownership separate/unapproved; no alternative migration-owner role is selected. Full spec: §2.2. | None |
+| 0001a (corrective) | `public_schema_usage_correction` | Descriptive planning label (not a filename convention) for timestamped migration `supabase/migrations/20261210000100_public_schema_usage_correction.sql`; Migration 0001 remains unchanged. Approved policy (public schema only): revoke USAGE from `PUBLIC` and `anon`; grant USAGE to `authenticated` and `service_role`; revoke CREATE from `PUBLIC`, `anon`, `authenticated`, and `service_role`. No table/sequence/function/default-privilege changes; no `private` schema changes. **Local `looply-mig0001-test` verification:** recorded in `supabase_migrations.schema_migrations` as applied and confirmed by read-only permission inspection (disposable local stack only). Not verified for remote/staging/production; any non-local application requires separate explicit authorization. | 0001 |
 | 0002 | `identity_tables` | `profiles`, `profile_private`, `account_states`, `user_preferences`, `user_roles`, `account_deletion_requests`; nullable pre-onboarding username/display; partial unique username index; checks; `account_deletion_requests` deliberately has no profile FK; RLS enabled. | 0001 |
-| 0003 | `social_graph_tables` | `follows`, `blocks`; constraints and indexes; RLS enabled. | 0002 |
+| 0003 | `social_graph_tables` | `follows`, `blocks`; constraints and indexes; RLS enabled. Follow rows remain stored during suspension/ban (ban does not delete follow edges; actual account deletion removes via FK cascade). Block rows remain during suspension/ban/temporary state changes; blocker may manually unblock (0014 `blocks_delete_own` preserved); account deletion removes via FK cascade. No triggers/RPCs/policies/grants in 0003. | 0002 |
 | 0004 | `community_tables` | `communities`, `community_members`, `community_rules`; constraints and indexes; RLS enabled. | 0002 |
 | 0005 | `content_tables` | `posts`, `post_authors`, `anonymous_post_owners`, `comments`, `reactions`; constraints and indexes; immutable ownership constraints for both ownership tables; RLS enabled on both with no client policies or grants. **`post_media` is NOT created in the MVP migration set; media uploads and media storage infrastructure are deferred; no storage bucket is created.** No validation trigger is installed here because its helper does not exist until 0011. | 0002, 0004 |
 | 0006 | `poll_tables` | `polls`, `poll_options`, `poll_votes`; composite FK and indexes; `polls.first_vote_at` write-once marker; immutable `poll_options.poll_id`; RLS enabled; no direct client write policies for polls, options or votes; no approved direct `service_role` vote UPDATE/DELETE. | 0005 |
@@ -61,10 +66,10 @@ and dependency boundaries matter more than the exact timestamp.
 | 0008 | `notification_tables` | `notifications`; constraints and indexes; RLS enabled. | 0002, 0005, 0007 |
 | 0009 | `safety_tables` | `reports`, `moderation_actions`; logical target snapshots; immutable community id/name snapshots with `community_id` `SET NULL`; `reports.details` PII handling; indexes; RLS enabled. | 0002, 0004, 0005, 0007, 0008 |
 | 0010 | `search_indexes_optional` | Optional `pg_trgm` GIN indexes for profile and community search. Deferred until search is implemented. | 0002, 0004 |
-| 0011 | `helper_functions` | `private.is_blocked_with_me`, `private.is_platform_moderator`, community helpers including `private.can_join_community(community, requested_status)` (definer-backed, boolean only), `private.can_view_profile`, content visibility helpers including `private.owns_post`, `private.owns_anonymous_post` and `private.record_anonymous_post_owner`, `private.post_ownership_validate`, poll/challenge helpers, `private.lock_poll_for_update`. `private.can_view_community` implements the **approved content-visibility rule**; `private.can_view_community_details` is a separate detail rule (active member / authorized community / platform moderator); `private.can_join_community` is independent join validation (not granted via a dropped policy; called inside `join_community`); `private.community_allows_anonymous` permits anonymous posts only in `visibility = 'public'` communities. Pinned `search_path`; revoke execute from `PUBLIC`, `anon`, `authenticated` and `service_role`; grant only the RLS helpers that policies require to `authenticated`; no execute on the ownership-recording, validation or locking helpers. | 0002–0009 |
-| 0012 | `domain_triggers` | `handle_new_user` on `auth.users` with null username/display and null `onboarding_completed_at`, with the privileges in §2.2.7; **`community_created_add_admin` `AFTER INSERT` on `communities`**; **`community_member_guard` `BEFORE INSERT OR UPDATE OR DELETE` on `community_members`** last-admin + transitions + `community_remove` role reset + `communities FOR UPDATE` + parent-cascade non-raising + ordering-not-assumed; block cleanup; posts immutable-fields trigger with the FK-cascade condition; immutable ownership columns; deferred `post_ownership_validate()` **`AFTER` deferred constraint trigger** on posts + both ownership tables, installed only after helper 0011; no fallback ownership triggers; comment parent validation; poll option count with deleted-parent skip; poll first-vote marker (`BEFORE INSERT` + duplicate check + poll lock); first-vote immutability; column-specific poll lock with non-raising delete branch; `poll_id` immutability; moderation-action immutability with four permitted FK-null transitions; challenge participation guard; notification triggers; `set_updated_at` `BEFORE UPDATE`. **`profile_private_dob_guard` `BEFORE INSERT OR UPDATE` on `profile_private`** (immutable DOB format/range + 18+ via `is_18_plus` incl Feb-29→Mar-1; DOB immutable after onboarding; `onboarding_completed_at` hardening; only `complete_onboarding` sets it; not circular `is_onboarded`). **`community_visibility_anonymous_guard` `BEFORE UPDATE OF visibility` on `communities`** (H-N2/H-N3 honest locking; not proven; runtime). **`posts_anonymous_community_guard` `BEFORE INSERT` + restoration re-check on `posts`** community-row lock + `READ COMMITTED` snapshot + recheck. **Trigger ordering not assumed; helper (0011) before trigger (0012); trigger before dependent RPC (0013); `FOR KEY SHARE`; cascade; runtime.** | 0011 |
-| 0013 | `public_rpcs` | Onboarding, community, post, poll, report, moderation, challenge and deletion RPCs. Includes `complete_onboarding`, `join_community(p_slug)`, `soft_delete_post`, `manage_anonymous_post`, `soft_delete_comment`, the audited community role/status RPCs (`set_community_member_role`, `set_community_member_status`; **no `repair_retained_left_role` in MVP**; retained-`left` elevated handled fail-closed + trusted approved audited maintenance § database-design 4.3.2.1) and poll/challenge RPCs. Ownership resolution uses platform-only audited `moderation_resolve_post_author` and `moderation_resolve_anonymous_post_author`. Poll RPCs include `create_poll_post`, `edit_poll`, `close_poll`, `cast_poll_vote`, `change_poll_vote`, `withdraw_poll_vote` and `get_poll_results`. Each validates `auth.uid()` and authority; the authoritative inventory is database design §7.2. | 0011, 0012 |
-| 0014 | `rls_policies` | All policies from the RLS matrix. **Approved community visibility:** public discovery exposes only `name` + `slug`; detailed metadata/rules/member count require `private.can_view_community_details`; no table-level `SELECT` on `communities`; explicit column-level grant `SELECT (name, slug)`. No client `INSERT` on `community_members`; join via `join_community`. Community self-join is RPC-only via `join_community(p_slug)` (no client `INSERT` on `community_members`); `join_community` resolves UUID internally and uses definer-backed `private.can_join_community` so a non-member can join without public `SELECT` on private metadata or community UUID; join validation is independent of `private.can_view_community_details`. `private.can_view_community` implements the approved content-visibility rule. Anonymous posts are allowed only in `visibility = 'public'` communities. No permanent creator privilege and no standing challenge-creator authority; creator privileges depend on current authorization; community roles never grant platform privileges. | 0011 |
+| 0011 | `helper_functions` | `private.is_blocked_with_me`, `private.is_platform_moderator`, community helpers including `private.can_join_community(community, requested_status)` (definer-backed, boolean only), `private.can_view_profile`, content visibility helpers including `private.owns_post`, `private.owns_anonymous_post` and `private.record_anonymous_post_owner`, `private.post_ownership_validate`, poll/challenge helpers, `private.lock_poll_for_update`. `private.can_view_community` implements the **approved content-visibility rule**; `private.can_view_community_details` is a separate detail rule (active member / authorized community / platform moderator); `private.can_join_community` is independent join validation (not granted via a dropped policy; called inside `join_community`); `private.community_allows_anonymous` permits anonymous posts only in `visibility = 'public'` communities. Also includes social-graph eligibility/visibility helpers as needed (`is_account_active`/onboarded checks for follow create target+follower, follow-visibility/count eligibility excluding inactive participants). Pinned `search_path`; revoke execute from `PUBLIC`, `anon`, `authenticated` and `service_role`; grant only the RLS helpers that policies require to `authenticated`; no execute on the ownership-recording, validation or locking helpers. | 0002–0009 |
+| 0012 | `domain_triggers` | `handle_new_user` on `auth.users` with null username/display and null `onboarding_completed_at`, with the privileges in §2.2.7; **`community_created_add_admin` `AFTER INSERT` on `communities`**; **`community_member_guard` `BEFORE INSERT OR UPDATE OR DELETE` on `community_members`** last-admin + transitions + `community_remove` role reset + `communities FOR UPDATE` + parent-cascade non-raising + ordering-not-assumed; block cleanup (on block insertion remove existing follow edges and relevant notifications between both accounts; block-action only, not account-ban/suspension behavior; no automatic follow-edge deletion on ban); posts immutable-fields trigger with the FK-cascade condition; immutable ownership columns; deferred `post_ownership_validate()` **`AFTER` deferred constraint trigger** on posts + both ownership tables, installed only after helper 0011; no fallback ownership triggers; comment parent validation; poll option count with deleted-parent skip; poll first-vote marker (`BEFORE INSERT` + duplicate check + poll lock); first-vote immutability; column-specific poll lock with non-raising delete branch; `poll_id` immutability; moderation-action immutability with four permitted FK-null transitions; challenge participation guard; notification triggers; `set_updated_at` `BEFORE UPDATE`. **`profile_private_dob_guard` `BEFORE INSERT OR UPDATE` on `profile_private`** (immutable DOB format/range + 18+ via `is_18_plus` incl Feb-29→Mar-1; DOB immutable after onboarding; `onboarding_completed_at` hardening; only `complete_onboarding` sets it; not circular `is_onboarded`). **`community_visibility_anonymous_guard` `BEFORE UPDATE OF visibility` on `communities`** (H-N2/H-N3 honest locking; not proven; runtime). **`posts_anonymous_community_guard` `BEFORE INSERT` + restoration re-check on `posts`** community-row lock + `READ COMMITTED` snapshot + recheck. **Trigger ordering not assumed; helper (0011) before trigger (0012); trigger before dependent RPC (0013); `FOR KEY SHARE`; cascade; runtime.** | 0011 |
+| 0013 | `public_rpcs` | Onboarding, community, post, poll, report, moderation, challenge and deletion RPCs. Includes `complete_onboarding`, `join_community(p_slug)`, `soft_delete_post`, `manage_anonymous_post`, `soft_delete_comment`, the audited community role/status RPCs (`set_community_member_role`, `set_community_member_status`; **no `repair_retained_left_role` in MVP**; retained-`left` elevated handled fail-closed + trusted approved audited maintenance § database-design 4.3.2.1) and poll/challenge RPCs. Ownership resolution uses platform-only audited `moderation_resolve_post_author` and `moderation_resolve_anonymous_post_author`. Poll RPCs include `create_poll_post`, `edit_poll`, `close_poll`, `cast_poll_vote`, `change_poll_vote`, `withdraw_poll_vote` and `get_poll_results`. Includes aggregate `get_follow_counts` (public counts only; excludes inactive accounts; no direct public table/list exposure). Each validates `auth.uid()` and authority; the authoritative inventory is database design §7.2. | 0011, 0012 |
+| 0014 | `rls_policies` | All policies from the RLS matrix. **Approved community visibility:** public discovery exposes only `name` + `slug`; detailed metadata/rules/member count require `private.can_view_community_details`; no table-level `SELECT` on `communities`; explicit column-level grant `SELECT (name, slug)`. No client `INSERT` on `community_members`; join via `join_community`. Community self-join is RPC-only via `join_community(p_slug)` (no client `INSERT` on `community_members`); `join_community` resolves UUID internally and uses definer-backed `private.can_join_community` so a non-member can join without public `SELECT` on private metadata or community UUID; join validation is independent of `private.can_view_community_details`. `private.can_view_community` implements the approved content-visibility rule. Anonymous posts are allowed only in `visibility = 'public'` communities. **Social graph (approved):** follow create requires both follower and target active+onboarded, no self-follow, no block in either direction; block create requires onboarded/non-suspended/non-banned/non-deletion-pending (active+onboarded) blocker, no self-block; `blocks_delete_own` preserved (manual unblock anytime); follow/block rows retained during suspension/ban (ban does not delete follow edges); follow participant reads hide relationships while either participant is inactive; public follow counts via 0013 RPC only. No permanent creator privilege and no standing challenge-creator authority; creator privileges depend on current authorization; community roles never grant platform privileges. | 0002–0013 |
 | 0015 | `grants_and_revokes` | Table and column grants; **no table-level `SELECT` on `communities` if it would expose private columns; explicit column-level `SELECT (name, slug)`**; no grants on `post_authors` or `anonymous_post_owners`; re-check global and `postgres|public` default ACLs and schema `CREATE` for every owner role, including `service_role`; revoke all functions from `PUBLIC`, `anon`, `authenticated` and `service_role`; per-signature revoke then grant only approved public RPCs to `authenticated`; no poll table writes; no execute on trigger, ownership-recording, validation or locking helpers; final revoke of anything unintended. | 0014 |
 | 0016 | `public_views` | `posts_feed` with `security_invoker = true` and an explicit `GRANT SELECT ... TO authenticated`; no `anon` grant, no ownership field, base-table RLS retained; any other approved view. | 0014, 0015 |
 | 0017 | `verification_helpers` | Non-production verification helpers or diagnostic views, if needed. Must not expose private data. | 0014 |
@@ -147,18 +152,14 @@ production ownership is separate and remains unapproved. Do not allow ordinary
 LOOPLY objects to be created by `supabase_admin` or `supabase_auth_admin`, and do
 not alter Supabase-managed defaults or schemas. The selected 0001 filename is
 `20261210000000_looply_foundation.sql` (exists at
-`supabase/migrations/20261210000000_looply_foundation.sql`; applied only to the
-disposable local Supabase test stack for foundation verification; no production
-execution authorized). Runtime roles must not have `CREATE` on `public` or `private`.
+`supabase/migrations/20261210000000_looply_foundation.sql`). On disposable local
+stack `looply-mig0001-test` only, Migration 0001 is recorded in
+`supabase_migrations.schema_migrations` as applied (read-only verification,
+`transaction_read_only = on`); no production execution is authorized and migration
+history does not prove other environments. Runtime roles must not have `CREATE`
+on `public` or `private`.
 
-*Foundation SQL scope note:* the Migration 0001 foundation SQL described in this
-section (§2.1) and §2.2.5 was already applied only to the disposable local
-Supabase test stack for foundation verification. Do not repeat these
-already-completed foundation steps on that same disposable local stack unless
-an explicit fresh disposable-stack reset/reapply is approved and recorded. This
-does not authorize production execution, and production
-ownership/creator/role/ACL/CREATE/USAGE preconditions remain unresolved or
-unverified.
+*Foundation SQL scope note:* Migration 0001 and corrective migration 0001a SQL exist. On disposable local stack `looply-mig0001-test` only, both migrations are recorded in `supabase_migrations.schema_migrations` and a read-only inspection (`transaction_read_only = on`) confirmed the approved public/private schema permission matrix (public: anon/authenticated/service_role/postgres = `false/false`, `true/false`, `true/false`, `true/true` for USAGE/CREATE; private: only postgres `true/true`). This is local-stack evidence only; migration history does not prove the state of other environments. Do not apply to remote/staging/production without separate explicit authorization and target verification. Production ownership/creator/role/ACL/CREATE/USAGE preconditions remain unresolved or unverified.
 **Verified local (read-only, PG17.12 Supabase native; not production): `postgres`
 `rolsuper=false` (NOT a superuser) with `rolcreatedb/rolcreaterole/rolinherit/
 rolcanlogin/rolreplication/rolbypassrls=true`, `CREATE`/`USAGE public`, `USAGE
@@ -214,7 +215,9 @@ revoke usage on schema private from PUBLIC, anon, authenticated, service_role;
 -- The configured owner role retains CREATE/USAGE on schemas it owns.
 -- No private USAGE is granted in 0001; revisit later only after helper design.
 
--- 4. grant required public USAGE to authenticated only (no CREATE; no anon/service_role)
+-- 4. grant required public USAGE to authenticated only (no CREATE; no anon/service_role) [Migration 0001 as-written]
+-- Corrective migration 20261210000100_public_schema_usage_correction.sql (approved; verified applied on local `looply-mig0001-test` only) additionally:
+--   revokes public USAGE from PUBLIC/anon; grants public USAGE to service_role; revokes CREATE from PUBLIC/anon/authenticated/service_role.
 grant usage on schema public to authenticated;
 
 -- 5. global future-object revokes for the local creator (global scope)
@@ -304,16 +307,12 @@ names below are **not** claims that such roles or privileges exist.
 | `<EXPOSED_SCHEMAS>` | PostgREST exposed-schema setting from the target `supabase/config.jsonc` (`api.schemas`). **Local `supabase/config.jsonc` currently `["public"]` — a locally verified configuration value, NOT a permanent production guarantee.** Must not include `private`. **Re-verify deployment configuration before implementation AND after migration; `private` must never be exposed through PostgREST;** `api.extra_search_path=["public"]`, `api.auto_expose_new_tables=false`. | Deployment configuration; **deployment-time verification required.** |
 
 Migration 0001 foundation SQL exists at
-`supabase/migrations/20261210000000_looply_foundation.sql` and was applied only
-to the disposable local Supabase test stack for foundation verification. A
-read-only local preflight was completed and the local
-owner/creator/filename/private-USAGE decisions are recorded. Production
+`supabase/migrations/20261210000000_looply_foundation.sql`. On disposable local stack `looply-mig0001-test` only, migration 0001 is recorded in `supabase_migrations.schema_migrations` as applied (read-only verification, `transaction_read_only = on`); this is not proof for other environments. Local owner/creator/filename/private-USAGE decisions are recorded. Production
 placeholders remain unsupplied. Migration 0001 is not production-executable or
 authorized until every production placeholder is supplied, the pre-migration
 checklist in §2.2.8 passes on the target stack, and the migration and required
-verification/tests pass on the approved target environment. Local foundation
-verification is not production approval, and no hosted or live project was
-contacted in this documentation work.
+verification/tests pass on the approved target environment. No hosted or live
+project was contacted in this documentation work.
 
 #### 2.2.2 Required migration-owner capabilities
 
@@ -395,19 +394,19 @@ non-existent schema.** Safe explicit sequence:
 2. **Precondition (fail-fast): `private` must not exist before 0001.** If `schema private` already exists, stop for manual inspection of ownership, contents, and ACLs; do not adopt, alter, or drop it.
 3. **Create `private` schema:** `create schema if not exists private;` (after the precondition guard). (Not exposed; no client `CREATE`/`USAGE`; `<EXPOSED_SCHEMAS>=["public"]`; `anon`/`PUBLIC`/`service_role` no `USAGE`.)
 4. **Revoke inappropriate existing schema/object privileges where applicable** (schema now exists; `ON ALL ... IN SCHEMA` on an empty schema is a no-op): tables, sequences and functions in `public` **and `private`** from `PUBLIC`, `anon`, `authenticated` and `service_role`; `CREATE` on both schemas from `PUBLIC`, `anon`, `authenticated` and `service_role`; `USAGE` on `private` from `PUBLIC`, `anon`, `authenticated` and `service_role`. `PUBLIC` pseudo-role. **Precondition:** schema-wide existing-object revokes require the target schema to be empty or to contain only approved LOOPLY objects; otherwise scope revokes to confirmed LOOPLY-owned objects. Do not imply production satisfies this precondition. The local preflight recorded no LOOPLY tables in `public`, but that is not a production guarantee.
-5. **Grant required public schema USAGE to `authenticated` only:** `GRANT USAGE ON SCHEMA public TO authenticated;` (no `CREATE`; no grant to `anon` or `service_role`; no `USAGE` on `private`).
+5. **Grant required public schema USAGE to `authenticated` only (Migration 0001 as-written):** `GRANT USAGE ON SCHEMA public TO authenticated;` (no `CREATE`; no grant to `anon` or `service_role`; no `USAGE` on `private`). **Corrective migration (`20261210000100_public_schema_usage_correction.sql`)** also revokes public USAGE from `PUBLIC` and `anon`, grants public USAGE to `service_role`, and revokes public CREATE from `PUBLIC`/`anon`/`authenticated`/`service_role`. On local `looply-mig0001-test` only, this corrective migration is recorded as applied and the resulting schema permission matrix was verified by read-only inspection (`transaction_read_only = on`).
 6. **Apply both global and `IN SCHEMA public` default revokes for every confirmed LOOPLY object-creator role; local list = `postgres` only.** For global defaults, run a separate `ALTER DEFAULT PRIVILEGES FOR ROLE postgres REVOKE ALL ON TABLES FROM PUBLIC, anon, authenticated, service_role`; repeat separately for `SEQUENCES` and `FUNCTIONS`. Do not combine object types in one `ALTER DEFAULT PRIVILEGES` statement. Repeat each of those three statements with `IN SCHEMA public` for public per-schema defaults. **Both scopes are required:** PG17 per-schema defaults are additive to global and hard-wired defaults, so the global revoke alone does not remove the verified `postgres|public` grants; the per-schema revoke alone cannot cancel a global grant. **Revoke default `PUBLIC`, `anon`, `authenticated` and `service_role` privileges; no `PUBLIC EXECUTE`, no `TRUNCATE`/`REFERENCES`/`TRIGGER`/`MAINTAIN`. Do not blindly alter `supabase_admin`/`supabase_auth_admin` or other Supabase-managed defaults; production creator roles are separate/unapproved.**
 7. **Create private functions and tables only after default protections (2–6).** Including `private.set_updated_at()`; then `public` tables.
 8. **On every created function signature, explicitly `REVOKE ALL ON FUNCTION ... FROM PUBLIC, anon, authenticated, service_role`** (cover built-in `PUBLIC EXECUTE` + any local `pg_default_acl`); then apply only narrowly justified grants. `PUBLIC EXECUTE` must not remain; `aclexplode(proacl)`.
 9. **`private` schema `USAGE` decided for 0001: no grant.** Do not run `GRANT USAGE ON private TO authenticated`, `anon`, `PUBLIC` or `service_role` in 0001. A later reviewed migration, after the 0011 helper inventory and security review and before any 0014 policy that calls a private helper, may grant `USAGE ON SCHEMA private TO authenticated` only if required, and may then grant `EXECUTE` only on individually reviewed helper signatures. Never `CREATE` on `private`; revoke `PUBLIC EXECUTE` and per-named-helper `EXECUTE`; `private` remains unexposed.
 10. Verify grants and owners (§2.2.8) before any later migration creates tables.
 
-Schema privileges required after 0001:
+Schema privileges (approved target; 0001 as-written + corrective migration 0001a). **Verified on disposable local stack `looply-mig0001-test` only** by read-only inspection (`transaction_read_only = on`) with both migrations recorded in `supabase_migrations.schema_migrations`; not remote/staging/production verification:
 
 | Schema | `CREATE` | `USAGE` |
 | --- | --- | --- |
-| `public` | Revoked from `PUBLIC`, `anon`, `authenticated` and `service_role`; retained by the configured owner. | `authenticated` is granted `USAGE` on `public` in 0001 (`GRANT USAGE ON SCHEMA public TO authenticated;`) for later RPC/view access. No `CREATE` is granted. `anon`/`service_role` receive no public-schema USAGE grant as part of this 0001 correction; any existing environment USAGE is recorded as an environment fact, not relied on. |
-| `private` | Revoked from `PUBLIC`, `anon`, `authenticated`, `service_role`. | **No `USAGE` granted in 0001** to any client role (`authenticated`, `anon`, `PUBLIC` or `service_role`); revisit later only when private helpers are designed and minimum privileges are verified; never `CREATE`; never added to `<EXPOSED_SCHEMAS>`. |
+| `public` | Revoked from `PUBLIC`, `anon`, `authenticated` and `service_role` (0001 and corrective migration); retained by the configured owner. | **Approved target (enforced by corrective migration `20261210000100_public_schema_usage_correction.sql`):** `USAGE` revoked from `PUBLIC` and `anon`; `USAGE` granted to `authenticated` and `service_role`; no `CREATE` for `PUBLIC`/`anon`/`authenticated`/`service_role`. **Migration 0001 as-written:** grants `USAGE` to `authenticated` only and does not revoke existing `PUBLIC`/`anon`/`service_role` public-schema USAGE. On local `looply-mig0001-test` only, both migrations are recorded as applied and this matrix was verified by read-only inspection (`transaction_read_only = on`); migration history does not prove other environments. |
+| `private` | Revoked from `PUBLIC`, `anon`, `authenticated`, `service_role`. | **No `USAGE` granted in 0001** to any client role (`authenticated`, `anon`, `PUBLIC` or `service_role`); corrective migration does not change `private`; never `CREATE`; never added to `<EXPOSED_SCHEMAS>`. |
 | `auth` | Not granted by this design. | `<MIGRATION_OWNER_ROLE>` or `<AUTH_TRIGGER_PRIVILEGED_ROLE>` needs `TRIGGER` on `auth.users` for 0012, not schema ownership. |
 
 #### 2.2.6 `private.set_updated_at()` complete specification
@@ -492,8 +491,9 @@ review; do not contact a hosted project.
       `anon`, `authenticated` and `service_role`.
 - [ ] Existing tables' `relrowsecurity`/`relforcerowsecurity` recorded.
 - [ ] `pg_publication_tables` and `<EXPOSED_SCHEMAS>` recorded; `private` absent
-      at pre-apply preflight (expected before 0001; the local foundation apply
-      subsequently created `private` on the disposable test stack only).
+      at pre-apply preflight (expected before 0001) and also absent in the
+      2026-12-10 read-only inspected-local-DB audit (Migration 0001 application
+      UNVERIFIED for that inspected DB).
 - [ ] Disposable function test per creator role confirms no default client
       execute grant in both global and `public` scopes (see §7.3 test 36).
 - [ ] No production keys, URLs or personal data present in configuration.
@@ -506,14 +506,7 @@ review; do not contact a hosted project.
 17.12** healthy (`db.major_version = 17`); local **REST HTTP 200**; local **Auth
 health HTTP 200**; **no remote Supabase project is linked**; no production
 deployment exists. `supabase/migrations/20261210000000_looply_foundation.sql`
-exists and was applied only to the disposable local Supabase test stack
-(foundation scope only: `private` schema, `private.set_updated_at()`, and
-documented foundation privilege/default-ACL hardening). No LOOPLY application
-tables, application RLS policies, application-level migrations, application
-triggers, application RPCs, application grants, project seeds, or runtime
-application/RLS tests have been created or executed. The application-schema
-steps below are future implementation tasks and require explicit approval before
-execution.
+exists (foundation scope only). For the current verified local baseline on disposable local stack `looply-mig0001-test` only, see §1 and §9.1: migrations `20261210000000`, `20261210000100`, and `20261211000000` are recorded as applied and Migration 0002 created the 6 identity tables with RLS enabled. No application RLS policies, application grants, application RPCs, application triggers, seed data, or runtime application/RLS tests have been implemented or verified. The foundation helper `private.set_updated_at()` exists as part of the foundation scope and is not an application trigger. The application-schema steps below are future implementation tasks and require explicit approval before execution.
 
 ### 3.1 Prerequisites
 
@@ -1441,23 +1434,19 @@ target object counts, publications, extensions, collation/functional indexes,
 and hard-wired defaults were inspected without changing the database. No SQL
 file was created and no schema object was changed.
 
-**Performed — disposable local foundation only:**
+**Recorded — foundation migration status (evidence-limited):**
 
-- `supabase/migrations/20261210000000_looply_foundation.sql` exists.
-- Migration 0001 was applied only to the disposable local Supabase test stack.
-- Foundation scope applied: created `private` and `private.set_updated_at()`,
-  and applied the documented schema-privilege restrictions, existing-object
-  revocations, and default-privilege restrictions for that foundation scope.
-- The read-only §2.2.8 local preflight was completed before the local foundation
-  apply, and local owner/creator/filename/private-USAGE decisions were recorded.
-- No hosted or production Supabase project was linked, accessed, or migrated by
-  this recorded work.
+- `supabase/migrations/20261210000000_looply_foundation.sql` exists (foundation scope only; unchanged).
+- `supabase/migrations/20261210000100_public_schema_usage_correction.sql` exists (approved corrective public-schema USAGE/CREATE policy). On local `looply-mig0001-test` only, it is recorded as applied; any non-local application requires separate explicit authorization.
+- **Historical audit (2026-12-10, local Supabase stack `7d26ccd7...`, DB `postgres`, PG 17.12, not linked; separate inspected local database/state from `looply-mig0001-test`; identity beyond those recorded details not established):** a read-only audit found `private` schema absent, `private.set_updated_at()` absent, expected postgres default-privilege restrictions absent, and `supabase_migrations.schema_migrations` not observed. No matching migration execution evidence was found in inspected stack logs for that inspected state. This is retained as historical context only and does not describe the verified `looply-mig0001-test` baseline above.
+- The inspected database is under the expected local stack directory, but the same database instance as any earlier reported application cannot be demonstrated.
+- **Result (updated by local `looply-mig0001-test` read-only verification):** migrations `20261210000000`, `20261210000100`, and `20261211000000` are recorded in `supabase_migrations.schema_migrations` as applied on that disposable local stack only. Effective public/private schema permissions match the approved matrix. Migration 0002 created the 6 identity tables (`public.profiles`, `public.profile_private`, `public.account_states`, `public.user_preferences`, `public.user_roles`, `public.account_deletion_requests`) with RLS enabled on all six. This does not prove the state of remote/staging/production databases.
+- The read-only §2.2.8 local preflight was completed earlier and local owner/creator/filename/private-USAGE decisions were recorded (documentation record; not post-apply proof).
+- No hosted or production Supabase project was linked, accessed, or migrated by this recorded work.
 
 **Not performed:**
 
-- No LOOPLY application tables, application RLS policies, application-level
-  migrations, application triggers, application RPCs, or application grants have
-  been applied.
+- No application RLS policies, application grants, application RPCs, application triggers, or application-level migrations beyond `20261210000000`, `20261210000100`, and `20261211000000` have been applied or verified. The foundation helper `private.set_updated_at()` exists as part of the foundation scope and is not an application trigger.
 - No project seeds or runtime application/application-RLS tests have been
   completed. **`db.seed.enabled = false`** in `supabase/config.jsonc`; no seed
   load or `supabase/seed.sql` execution is recorded by this repo evidence.
@@ -1488,8 +1477,8 @@ protection**; **retention/purge + legal holds**; **account-deletion worker**;
 **age assurance / retention / `reports.details` PII / privacy policy legal
 review**; backups/restore. **No production migration is authorized yet.**
 
-The next implementation task should create the first application migration set
-and the local RLS test suite, then run them against a local/disposable Supabase
-stack only.
+The verified local baseline for `looply-mig0001-test` is established as documented above. Before any future migration is applied, a fresh read-only target verification is still required for the specific target. This does not imply permission to apply the next migration. Future work is to design/review the next application migration set and the local RLS test suite for a local/disposable Supabase stack only.
 
-**Architecture decisions are frozen at the planning level where specified. Local Supabase infrastructure now exists: a local native-runtime stack (Supabase CLI 3.5.0, PostgreSQL 17.12, `supabase/config.jsonc`, no remote project) has been started and verified, and a read-only local PostgreSQL preflight is complete. `supabase/migrations/20261210000000_looply_foundation.sql` exists and was applied only to the disposable local Supabase test stack (foundation only). No LOOPLY application tables, application RLS policies, application-level migrations, application triggers, application RPCs, application grants, project seeds, or runtime application/RLS testing have been created or executed. No hosted or production Supabase project has been linked, accessed, or migrated. Local foundation verification is not production approval. No production migration is authorized.**
+**Architecture decisions are frozen at the planning level where specified. Local Supabase infrastructure exists (native-runtime stack, Supabase CLI 3.5.0, PostgreSQL 17.12, `supabase/config.jsonc`, no remote project) and is verified for disposable local use only. On disposable local stack `looply-mig0001-test` only, migrations `20261210000000_looply_foundation`, `20261210000100_public_schema_usage_correction`, and `20261211000000_looply_identity_tables` are recorded as applied and the approved public/private schema permission matrix was verified by read-only inspection (`transaction_read_only = on`). Migration history and local inspection do not prove remote, staging, or production state. Migration 0002 created the 6 identity tables (`public.profiles`, `public.profile_private`, `public.account_states`, `public.user_preferences`, `public.user_roles`, `public.account_deletion_requests`) with RLS enabled on all six. No application RLS policies, application grants, application RPCs, application triggers, seed data, or runtime application/RLS tests have been implemented or verified. The foundation helper `private.set_updated_at()` exists as part of the foundation scope and is not an application trigger. No hosted or production Supabase project has been linked, accessed, or migrated. No production migration is authorized.**
+
+**Public-schema USAGE correction:** Migration 0001 remains unchanged and does not revoke existing public-schema `USAGE` from `PUBLIC`/`anon`/`service_role` (it grants `USAGE` to `authenticated` only). Corrective migration `supabase/migrations/20261210000100_public_schema_usage_correction.sql` enforces the approved policy (`PUBLIC`/`anon` USAGE revoked; `authenticated`/`service_role` USAGE granted; `PUBLIC`/`anon`/`authenticated`/`service_role` CREATE revoked; `private` unchanged). On disposable local stack `looply-mig0001-test` only, both migrations are recorded as applied and the approved matrix was verified by read-only inspection (`transaction_read_only = on`). Migration history records applied migrations but does not prove remote/staging/production state; any non-local application requires separate explicit authorization.

@@ -5,16 +5,13 @@ has been implemented, tested, or independently audited. This document identifies
 risks and intended mitigations for the database and Supabase architecture. A
 **local** Supabase stack (native runtime, PostgreSQL 17.12,
 `supabase/config.jsonc`, no remote project) has been started and verified for
-disposable local use only. Migration `supabase/migrations/20261210000000_looply_foundation.sql`
-was applied only to that disposable local test stack and created the `private`
-schema, `private.set_updated_at()` helper, and foundation schema-privilege,
-existing-object, and default-privilege restrictions. Those foundation-level
-privilege restrictions are distinct from the application security controls in
-this document, which remain design-only (no LOOPLY application tables, RLS
-policies, application grants, triggers/RPCs, or runtime application security
-verification). No hosted or production Supabase project has been linked,
-accessed, or migrated. Local foundation verification is not production approval.
-No production migration is authorized.
+disposable local use only.
+
+**Verified local migration baseline (disposable local stack `looply-mig0001-test` only; read-only inspection, `transaction_read_only = on`; not remote/staging/production):** `supabase_migrations.schema_migrations` records `20261210000000` (`looply_foundation`), `20261210000100` (`public_schema_usage_correction`), and `20261211000000` (`looply_identity_tables`) as applied. Effective schema permissions verified: public USAGE/CREATE = anon `false/false`, authenticated `true/false`, service_role `true/false`, postgres `true/true`; private USAGE/CREATE = anon/authenticated/service_role `false/false`, postgres `true/true`. Migration 0002 created the 6 identity tables (`public.profiles`, `public.profile_private`, `public.account_states`, `public.user_preferences`, `public.user_roles`, `public.account_deletion_requests`) with RLS enabled on all six. No application RLS policies, application grants, application RPCs, application triggers, seed data, or runtime application/RLS tests have been implemented or verified. The foundation helper `private.set_updated_at()` exists as part of the foundation scope and is not an application trigger. Migration history and local inspection do not prove remote, staging, or production state. No hosted or production Supabase project has been linked, accessed, or migrated. No production migration is authorized.
+
+**Historical audit (2026-12-10, separate inspected local database/state; identity not established):** a read-only audit found expected foundation effects absent in that inspected database (`private` schema and `private.set_updated_at()` not found; expected postgres default-privilege restrictions not found; `supabase_migrations.schema_migrations` not observed). That observation is historical and does not describe the verified `looply-mig0001-test` state above.
+
+Foundation-level privilege restrictions described by Migration 0001/00100 are verified only on `looply-mig0001-test` as stated above. Application security controls in this document remain design-only (no application RLS policies, application grants, application RPCs, application triggers, or runtime application security verification). No hosted or production Supabase project has been linked, accessed, or migrated. No production migration is authorized.
 
 Related documents:
 
@@ -418,7 +415,19 @@ review.
 
 Blocks are stored only for the blocker and are enforced by a security-definer
 helper that checks both directions. Non-anonymous profiles, posts and comments
-are hidden in both directions. Follows and notifications are removed.
+are hidden in both directions. Block insertion removes follow edges and relevant
+notifications between accounts (migration 0012 trigger, block-action cleanup only).
+Block rows remain stored during suspension/ban/temporary account-state changes; the
+blocker may manually unblock at any time (`blocks_delete_own`, preserved). Actual
+account deletion removes block rows via existing FK cascades.
+
+Follow rows remain stored during suspension/ban (account ban does not delete follow
+edges; no automatic follow-edge deletion on ban). Participant follow-list reads hide
+relationships while either participant is inactive; public follower/following counts
+exclude inactive accounts. If an account is legitimately reinstated and becomes
+active/onboarded again, retained relationships may become visible again when both
+participants are eligible. Feed-post visibility remains governed by separate
+content-visibility/moderation rules (not inferred from follow-row retention).
 
 Anonymous posts are not filtered by block relationships. Filtering them would
 let a user test whether a blocked account authored a post by observing whether it
@@ -691,13 +700,9 @@ policy, function or runtime application testing.
 
 Not performed:
 
-- No LOOPLY database schema was created; no production database exists. (A local
-  PostgreSQL infrastructure instance is running; no LOOPLY tables.)
-- No migration was executed.
-- No RLS policy was applied or tested.
-- No RPC or trigger was tested.
+- No LOOPLY application RLS policies, application grants, application RPCs, application triggers, or runtime application/RLS tests have been implemented or verified. Migration 0002 created the 6 identity tables on disposable local stack `looply-mig0001-test` only with RLS enabled on all six; this is not evidence of policies/grants/RPCs/triggers/runtime verification.
 - No poll vote/edit/close concurrency test was run.
-- No applied post-migration function-privilege or default-ACL verification was run.
+- No applied post-migration function-privilege or default-ACL verification was run for application objects.
 - Local 0001 owner/creator `postgres` was selected and recorded; production
   owner/creator remains unselected and unapproved.
 - No penetration test or code audit was performed.
@@ -715,4 +720,4 @@ Not performed:
 This threat model is a design input for implementation and testing, not evidence
 that LOOPLY is secure.
 
-**Architecture decisions are frozen at the planning level where specified. Local Supabase infrastructure exists (native-runtime stack, Supabase CLI 3.5.0, PostgreSQL 17.12, `supabase/config.jsonc`, no remote project) and is verified for disposable local use only. Migration `supabase/migrations/20261210000000_looply_foundation.sql` (foundation scope only) was applied only to the disposable local Supabase test stack. No LOOPLY application tables, application RLS policies, application grants, application-level migrations, application triggers/RPCs, project seeds, or runtime application/RLS testing have been implemented or executed. No application security control described here has been runtime-verified. No hosted or production Supabase project has been linked, accessed, or migrated. Local foundation verification is not production approval. No production migration is authorized.**
+**Architecture decisions are frozen at the planning level where specified. Local Supabase infrastructure exists (native-runtime stack, Supabase CLI 3.5.0, PostgreSQL 17.12, `supabase/config.jsonc`, no remote project) and is verified for disposable local use only. On disposable local stack `looply-mig0001-test` only, migrations `20261210000000_looply_foundation`, `20261210000100_public_schema_usage_correction`, and `20261211000000_looply_identity_tables` are recorded as applied and the approved public/private schema permission matrix was verified by read-only inspection (`transaction_read_only = on`). Migration history and local inspection do not prove remote, staging, or production state. Migration 0002 created the 6 identity tables (`public.profiles`, `public.profile_private`, `public.account_states`, `public.user_preferences`, `public.user_roles`, `public.account_deletion_requests`) with RLS enabled on all six. No application RLS policies, application grants, application RPCs, application triggers, seed data, or runtime application/RLS tests have been implemented or verified. The foundation helper `private.set_updated_at()` exists as part of the foundation scope and is not an application trigger. No application security control described here has been runtime-verified. No hosted or production Supabase project has been linked, accessed, or migrated. No production migration is authorized.**

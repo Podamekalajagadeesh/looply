@@ -2,16 +2,12 @@
 
 Status: design only. This document describes the intended relationships between
 the tables in [database-design.md](./database-design.md). Established local
-test-stack state (native Supabase, PostgreSQL 17.12, `supabase/config.jsonc`; no
-remote project linked): `supabase/migrations/20261210000000_looply_foundation.sql`
-exists and was applied only to the disposable local Supabase test stack. It
-created the `private` schema and `private.set_updated_at()` helper (foundation
-objects only). No LOOPLY application tables, application RLS policies, or
-application-level migrations have been implemented or verified. No project seeds
-or runtime application/application-RLS tests have been completed. No hosted or
-production Supabase project has been linked, accessed, or migrated. Local
-foundation migration verification is not production approval. No production
-migration is authorized.
+stack context (native Supabase, PostgreSQL 17.12, `supabase/config.jsonc`; no
+remote project linked).
+
+**Verified local migration baseline (disposable local stack `looply-mig0001-test` only; read-only inspection, `transaction_read_only = on`; not remote/staging/production):** `supabase_migrations.schema_migrations` records `20261210000000` (`looply_foundation`), `20261210000100` (`public_schema_usage_correction`), and `20261211000000` (`looply_identity_tables`) as applied. Effective schema permissions verified: public USAGE/CREATE = anon `false/false`, authenticated `true/false`, service_role `true/false`, postgres `true/true`; private USAGE/CREATE = anon/authenticated/service_role `false/false`, postgres `true/true`. Migration 0002 created the 6 identity tables (`public.profiles`, `public.profile_private`, `public.account_states`, `public.user_preferences`, `public.user_roles`, `public.account_deletion_requests`) with RLS enabled on all six. No application RLS policies, application grants, application RPCs, application triggers, seed data, or runtime application/RLS tests have been implemented or verified. The foundation helper `private.set_updated_at()` exists as part of the foundation scope and is not an application trigger. Migration history and local inspection do not prove remote, staging, or production state. No hosted or production Supabase project has been linked, accessed, or migrated. No production migration is authorized.
+
+**Historical audit (2026-12-10, separate inspected local database/state; identity not established):** a read-only audit found expected foundation effects absent in that inspected database (`private` schema and `private.set_updated_at()` not found; expected postgres default-privilege restrictions not found; `supabase_migrations.schema_migrations` not observed). That observation is historical and does not describe the verified `looply-mig0001-test` state above.
 
 ## 1. Relationship overview
 
@@ -151,10 +147,10 @@ used where a delete would destroy moderation evidence or leave an invalid state.
 | `profiles` | `user_roles` | 1:N | `CASCADE` | Authority is account-scoped. |
 | `profiles` | `user_roles.granted_by` | 1:N | `SET NULL` | The role grant survives the granting moderator. |
 | `profiles` | `account_deletion_requests.user_id` | logical 1:0..1 | no FK | The opaque request row must survive account deletion for its compliance window. |
-| `profiles` | `follows.follower_id` | 1:N | `CASCADE` | A deleted account cannot follow. |
-| `profiles` | `follows.following_id` | 1:N | `CASCADE` | Followers cannot target a deleted account. |
-| `profiles` | `blocks.blocker_id` | 1:N | `CASCADE` | A deleted account cannot block. |
-| `profiles` | `blocks.blocked_id` | 1:N | `CASCADE` | A deleted account cannot remain blocked. |
+| `profiles` | `follows.follower_id` | 1:N | `CASCADE` | Actual account/profile deletion removes follow rows; ban/suspension do not delete follow edges. |
+| `profiles` | `follows.following_id` | 1:N | `CASCADE` | Actual account/profile deletion removes follow rows; ban/suspension do not delete follow edges. |
+| `profiles` | `blocks.blocker_id` | 1:N | `CASCADE` | Actual account/profile deletion removes block rows; suspension/ban do not delete blocks. |
+| `profiles` | `blocks.blocked_id` | 1:N | `CASCADE` | Actual account/profile deletion removes block rows; suspension/ban do not delete blocks. |
 | `profiles` | `posts.author_id` | 1:N | `SET NULL` | Retain content and anonymise the display author. |
 | `profiles` | `post_authors.author_id` | 1:N | `CASCADE` | Delete the named-post ownership link on account deletion. |
 | `profiles` | `anonymous_post_owners.author_id` | 1:N | `CASCADE` | Delete the anonymous-post ownership link on account deletion. |
@@ -254,12 +250,12 @@ by a constraint, trigger, RPC or a combination.
 ### 4.2 Social graph
 
 1. A user cannot follow themselves.
-2. A user cannot follow a blocked user or be followed by a user they blocked.
-3. A block removes follow edges in both directions and notifications between the
-   two accounts.
-4. Block effects are mutual for non-anonymous content, even though the block row
-   is stored only for the blocker.
-5. Follow and block rows are removed when either account is deleted.
+2. New follow creation requires both follower and target to be active and onboarded, and neither account may have blocked the other. The current approved helper inventory does not already implement a target-onboarding check; target onboarding enforcement's exact mechanism remains unresolved pending Migration 0011 helper design and explicit founder approval.
+3. Block insertion removes follow edges in both directions and relevant notifications between the two accounts (block-action cleanup; not account-ban behavior). The blocker may manually unblock at any time.
+4. Block effects are mutual for non-anonymous content, even though the block row is stored only for the blocker.
+5. Follow rows remain stored during suspension/ban (ban does not delete follow edges). Participant follow-list reads hide relationships while either participant is inactive; public follower/following counts exclude inactive accounts. Retained relationships may become visible again when both participants are eligible again.
+6. Block rows remain stored during suspension/ban/temporary state changes.
+7. Actual account/profile deletion removes follow and block rows through existing FK cascades. Feed-post visibility remains governed by separate content-visibility/moderation rules.
 
 ### 4.3 Communities
 
@@ -478,10 +474,10 @@ active membership; no anonymous comments, memberships or challenge entries.
 
 ### 5.1 Following feed
 
-1. The viewer's `follows` rows identify followed authors.
+1. The viewer's stored `follows` rows identify followed authors (rows may remain stored during suspension/ban; ban does not delete follow edges).
 2. `posts` are filtered by `author_id` in the followed set.
 3. Anonymous posts have a null display author and are excluded from this feed.
-4. RLS removes blocked authors and non-published posts.
+4. RLS/content-visibility rules remove blocked authors, inactive-author visibility as specified, and non-published posts. Feed-post visibility is governed by separate content-visibility/moderation rules, not by follow-row retention alone.
 5. Pagination uses `(created_at, id)` keyset ordering.
 
 ### 5.2 Community join
@@ -698,4 +694,4 @@ active membership; no anonymous comments, memberships or challenge entries.
   query/RPC in the client inventory; owners see their own anonymous post only
   through boolean visibility helpers in the normal feed.
 
-**Architecture decisions are frozen at the planning level where specified. Local Supabase infrastructure exists (native-runtime stack, Supabase CLI 3.5.0, PostgreSQL 17.12, `supabase/config.jsonc`, no remote project). Migration `20261210000000_looply_foundation.sql` exists and was applied to a disposable local Supabase test stack only. It created the `private` schema and `private.set_updated_at()` helper (foundation objects only). No application tables, application RLS policies, or application-level database migrations have been implemented or verified. No hosted or production Supabase project has been linked, accessed, or migrated. Local foundation migration verification does not constitute production approval. No production migration is authorized.**
+**Architecture decisions are frozen at the planning level where specified. Local Supabase infrastructure exists (native-runtime stack, Supabase CLI 3.5.0, PostgreSQL 17.12, `supabase/config.jsonc`, no remote project). On disposable local stack `looply-mig0001-test` only, migrations `20261210000000_looply_foundation`, `20261210000100_public_schema_usage_correction`, and `20261211000000_looply_identity_tables` are recorded as applied and the approved public/private schema permission matrix was verified by read-only inspection (`transaction_read_only = on`). Migration history and local inspection do not prove remote, staging, or production state. Migration 0002 created the 6 identity tables (`public.profiles`, `public.profile_private`, `public.account_states`, `public.user_preferences`, `public.user_roles`, `public.account_deletion_requests`) with RLS enabled on all six. No application RLS policies, application grants, application RPCs, application triggers, seed data, or runtime application/RLS tests have been implemented or verified. The foundation helper `private.set_updated_at()` exists as part of the foundation scope and is not an application trigger. No hosted or production Supabase project has been linked, accessed, or migrated. No production migration is authorized.**
